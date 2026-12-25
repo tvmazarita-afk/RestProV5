@@ -22,18 +22,13 @@ object RestProInCallController {
     private val capturedIds =
         Collections.synchronizedSet(mutableSetOf<String>())
 
-    /**
-     * Prefer an incoming ringing call.
-     * Otherwise prefer an active or dialing call.
-     * Finally use the most recent non-disconnected call.
-     */
     val activeCall: Call?
         get() {
             return calls.firstOrNull {
                 it.state == Call.STATE_RINGING
             } ?: calls.lastOrNull {
                 it.state == Call.STATE_ACTIVE ||
-                it.state == Call.STATE_DIALING
+                    it.state == Call.STATE_DIALING
             } ?: calls.lastOrNull {
                 it.state == Call.STATE_HOLDING
             } ?: calls.lastOrNull {
