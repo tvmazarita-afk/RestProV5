@@ -5,14 +5,21 @@ import android.app.Activity
 import android.os.Bundle
 import android.view.Gravity
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.telecom.Call
+import com.restpro.caller.service.RestProInCallController
 
-/**
- * شاشة معلومات فقط.
- * لا تتحكم في المكالمات ولا تتطلب دور تطبيق الهاتف الافتراضي.
- */
 class CallActivity : Activity() {
+
+    private lateinit var title: TextView
+    private lateinit var number: TextView
+    private lateinit var status: TextView
+
+    private val listener: () -> Unit = {
+        runOnUiThread { refreshScreen() }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,10 +31,6 @@ class CallActivity : Activity() {
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        showScreen()
-    }
-
-    private fun showScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -35,31 +38,87 @@ class CallActivity : Activity() {
             setBackgroundColor(0xFF101827.toInt())
         }
 
-        val title = TextView(this).apply {
+        title = TextView(this).apply {
             text = "RestPro Caller"
-            textSize = 26f
+            textSize = 27f
             setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER
-            setPadding(8, 16, 8, 16)
         }
 
-        val message = TextView(this).apply {
-            text = "خدمة استقبال المكالمات تعمل من خلال Android."
-            textSize = 18f
+        number = TextView(this).apply {
+            textSize = 24f
             setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER
-            setPadding(8, 16, 8, 16)
+            setPadding(8, 24, 8, 16)
         }
 
-        val close = android.widget.Button(this).apply {
-            text = "إغلاق"
-            setOnClickListener { finish() }
+        status = TextView(this).apply {
+            textSize = 17f
+            setTextColor(0xFFB8C7DC.toInt())
+            gravity = Gravity.CENTER
+            setPadding(8, 8, 8, 24)
+        }
+
+        val answer = Button(this).apply {
+            text = "رد على المكالمة"
+            setOnClickListener {
+                RestProInCallController.answer()
+                refreshScreen()
+            }
+        }
+
+        val reject = Button(this).apply {
+            text = "رفض المكالمة"
+            setOnClickListener {
+                RestProInCallController.reject()
+                finish()
+            }
+        }
+
+        val disconnect = Button(this).apply {
+            text = "إنهاء المكالمة"
+            setOnClickListener {
+                RestProInCallController.disconnect()
+                finish()
+            }
         }
 
         root.addView(title)
-        root.addView(message)
-        root.addView(close)
+        root.addView(number)
+        root.addView(status)
+        root.addView(answer)
+        root.addView(reject)
+        root.addView(disconnect)
 
         setContentView(root)
+        RestProInCallController.addListener(listener)
+        refreshScreen()
+    }
+
+    private fun refreshScreen() {
+        val call = RestProInCallController.activeCall
+
+        if (call == null) {
+            number.text = "لا توجد مكالمة نشطة"
+            status.text = ""
+            return
+        }
+
+        number.text = call.details.handle?.schemeSpecificPart
+            ?: "رقم غير متاح"
+
+        status.text = when (call.state) {
+            Call.STATE_RINGING -> "مكالمة واردة"
+            Call.STATE_DIALING -> "جارٍ الاتصال"
+            Call.STATE_ACTIVE -> "المكالمة متصلة"
+            Call.STATE_HOLDING -> "المكالمة قيد الانتظار"
+            Call.STATE_DISCONNECTED -> "انتهت المكالمة"
+            else -> "حالة المكالمة: ${call.state}"
+        }
+    }
+
+    override fun onDestroy() {
+        RestProInCallController.removeListener(listener)
+        super.onDestroy()
     }
 }
