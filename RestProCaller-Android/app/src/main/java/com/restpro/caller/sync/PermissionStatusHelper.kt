@@ -6,6 +6,7 @@ import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
@@ -13,15 +14,35 @@ import com.restpro.caller.service.RestProCallScreeningService
 import com.restpro.caller.service.RestProTransferNotificationService
 
 data class PermissionHealth(
-    val hasCallScreeningRole: Boolean,
-    val hasReadContactsPermission: Boolean,
-    val hasNotificationAccess: Boolean,
-    val isBatteryUnrestricted: Boolean,
-    val callScreeningRoleAvailable: Boolean,
-    val screeningServiceDeclared: Boolean,
-    val screeningServiceExported: Boolean,
-    val screeningServicePermission: String
+    val hasCallScreeningRole: Boolean = false,
+    val hasContactsPermission: Boolean = false,
+    val hasNotificationAccess: Boolean = false,
+    val isBatteryUnrestricted: Boolean = false,
+    val callScreeningRoleAvailable: Boolean = false,
+    val callScreeningServiceDeclared: Boolean = false,
+    val callScreeningServiceExported: Boolean = false,
+    val callScreeningServicePermission: String = ""
 ) {
+    // توافق مع الاستدعاء القديم الموجود في MainViewModel
+    constructor(
+        hasDialerRole: Boolean,
+        hasNotificationAccess: Boolean,
+        isBatteryUnrestricted: Boolean,
+        dialerRoleAvailable: Boolean,
+        inCallServiceDeclared: Boolean,
+        inCallServiceExported: Boolean,
+        inCallServicePermission: String
+    ) : this(
+        hasCallScreeningRole = hasDialerRole,
+        hasContactsPermission = false,
+        hasNotificationAccess = hasNotificationAccess,
+        isBatteryUnrestricted = isBatteryUnrestricted,
+        callScreeningRoleAvailable = dialerRoleAvailable,
+        callScreeningServiceDeclared = inCallServiceDeclared,
+        callScreeningServiceExported = inCallServiceExported,
+        callScreeningServicePermission = inCallServicePermission
+    )
+
     fun missingForConfig(
         callsEnabled: Boolean,
         transfersEnabled: Boolean
@@ -29,11 +50,11 @@ data class PermissionHealth(
         val missing = mutableListOf<String>()
 
         if (callsEnabled && !hasCallScreeningRole) {
-            missing.add("دور مراقبة المكالمات (Call Screening)")
+            missing.add("دور فحص المكالمات (Call Screening)")
         }
 
-        if (callsEnabled && !hasReadContactsPermission) {
-            missing.add("صلاحية السماح باستقبال المكالمات من كل الأرقام")
+        if (callsEnabled && !hasContactsPermission) {
+            missing.add("صلاحية استقبال مكالمات الأرقام المسجلة (READ_CONTACTS)")
         }
 
         if (transfersEnabled && !hasNotificationAccess) {
@@ -49,31 +70,38 @@ object PermissionStatusHelper {
     fun check(context: Context): PermissionHealth {
         val roleManager = context.getSystemService(RoleManager::class.java)
 
-        val roleAvailable = runCatching {
-            roleManager?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true
-        }.getOrDefault(false)
+        val roleAvailable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                roleManager?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true
+            }.getOrDefault(false)
+        } else {
+            false
+        }
 
-        val hasScreeningRole = runCatching {
-            roleManager?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true
-        }.getOrDefault(false)
+        val hasRole = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                roleManager?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true
+            }.getOrDefault(false)
+        } else {
+            false
+        }
 
-        val hasContactsPermission =
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.READ_CONTACTS
-            ) == PackageManager.PERMISSION_GRANTED
-
-        val screeningComponent = ComponentName(
+        val component = ComponentName(
             context,
             RestProCallScreeningService::class.java
         )
 
-        val screeningServiceInfo = runCatching {
+        val serviceInfo = runCatching {
             context.packageManager.getServiceInfo(
-                screeningComponent,
+                component,
                 PackageManager.GET_META_DATA
             )
         }.getOrNull()
+
+        val hasContacts = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
 
         val enabledListeners = Settings.Secure.getString(
             context.contentResolver,
@@ -95,14 +123,14 @@ object PermissionStatusHelper {
             powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
 
         return PermissionHealth(
-            hasCallScreeningRole = hasScreeningRole,
-            hasReadContactsPermission = hasContactsPermission,
+            hasCallScreeningRole = hasRole,
+            hasContactsPermission = hasContacts,
             hasNotificationAccess = hasNotifAccess,
             isBatteryUnrestricted = unrestricted,
             callScreeningRoleAvailable = roleAvailable,
-            screeningServiceDeclared = screeningServiceInfo != null,
-            screeningServiceExported = screeningServiceInfo?.exported == true,
-            screeningServicePermission = screeningServiceInfo?.permission.orEmpty()
+            callScreeningServiceDeclared = serviceInfo != null,
+            callScreeningServiceExported = serviceInfo?.exported == true,
+            callScreeningServicePermission = serviceInfo?.permission.orEmpty()
         )
     }
 }
