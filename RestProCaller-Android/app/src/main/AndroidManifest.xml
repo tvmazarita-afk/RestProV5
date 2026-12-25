@@ -1,24 +1,14 @@
+
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- الشبكة المحلية للتواصل مع كمبيوتر RestPro عبر HTTPS/TLS دون اشتراط إنترنت خارجي -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-
-    <!-- اكتشاف كمبيوتر RestPro تلقائيًا داخل الشبكة المحلية عبر mDNS/NSD -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-
-    <!-- استئناف إرسال المكالمات والتحويلات المعلقة تلقائيًا بعد إعادة تشغيل الهاتف -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-
-    <!-- اختياري على Android 13+ لإشعار الموظف عند تعذر تسليم الأحداث أو وجود صلاحية ناقصة -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
-    <!-- صلاحية إجراء مكالمات صادرة من واجهة الاتصال عند اختيار RestPro كتطبيق الهاتف الافتراضي -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
-
-    <!-- التقاط التحويلات يظل عبر NotificationListenerService فقط؛ لا نطلب سجل المكالمات أو جهات الاتصال -->
 
     <application
         android:name=".RestProCallerApp"
@@ -44,15 +34,24 @@
             </intent-filter>
         </activity>
 
-        <!-- خدمة الاتصال الافتراضية: Android Telecom يدير المكالمة وRestPro يعرض واجهة التحكم -->
         <service
             android:name=".service.RestProInCallService"
             android:label="@string/app_name"
             android:exported="true"
             android:permission="android.permission.BIND_INCALL_SERVICE">
-            <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true" />
-            <meta-data android:name="android.telecom.IN_CALL_SERVICE_RINGING" android:value="false" />
-            <meta-data android:name="android.telecom.IN_CALL_SERVICE_CAR_MODE_UI" android:value="false" />
+
+            <meta-data
+                android:name="android.telecom.IN_CALL_SERVICE_UI"
+                android:value="true" />
+
+            <meta-data
+                android:name="android.telecom.IN_CALL_SERVICE_RINGING"
+                android:value="false" />
+
+            <meta-data
+                android:name="android.telecom.IN_CALL_SERVICE_CAR_MODE_UI"
+                android:value="false" />
+
             <intent-filter>
                 <action android:name="android.telecom.InCallService" />
             </intent-filter>
@@ -65,10 +64,7 @@
             android:excludeFromRecents="true"
             android:showWhenLocked="true"
             android:turnScreenOn="true">
-            <intent-filter>
-                <action android:name="android.intent.action.DIAL" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
+
             <intent-filter>
                 <action android:name="android.intent.action.DIAL" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -76,26 +72,22 @@
             </intent-filter>
         </activity>
 
-        <!--
-          خدمة Notification Listener الرسمية لالتقاط إشعارات التحويلات المالية
-          (Vodafone Cash وInstaPay وأي تطبيقات تُضاف مستقبلًا).
-          لا تقرأ أو تحفظ أو تعدّل أي إشعارات أخرى خارج المصادر المحددة.
-        -->
         <service
             android:name=".service.RestProTransferNotificationService"
             android:exported="true"
             android:label="@string/notification_listener_label"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
 
-        <!-- إعادة جدولة طابور المكالمات والتحويلات غير المؤكدة بعد إعادة تشغيل الهاتف -->
         <receiver
             android:name=".service.BootCompletedReceiver"
             android:enabled="true"
             android:exported="false">
+
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
@@ -103,5 +95,4 @@
         </receiver>
 
     </application>
-
 </manifest>
