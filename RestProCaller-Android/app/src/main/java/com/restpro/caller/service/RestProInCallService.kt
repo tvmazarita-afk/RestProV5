@@ -19,9 +19,14 @@ import kotlinx.coroutines.launch
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 
+/**
+ * Android Telecom owns the calls.
+ * This service displays the call UI and records incoming caller IDs.
+ */
 class RestProInCallService : InCallService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private val callbacks = mutableMapOf<Call, Call.Callback>()
 
     override fun onCallAdded(call: Call) {
@@ -44,8 +49,15 @@ class RestProInCallService : InCallService() {
                 RestProInCallController.notifyChanged()
             }
 
-            override fun onStateChanged(call: Call, state: Int) {
-                Log.i(TAG, "CALL_STATE state=$state handle=${call.details.handle}")
+            override fun onStateChanged(
+                call: Call,
+                state: Int
+            ) {
+                Log.i(
+                    TAG,
+                    "CALL_STATE state=$state handle=${call.details.handle}"
+                )
+
                 RestProInCallController.notifyChanged()
             }
         }
@@ -54,19 +66,17 @@ class RestProInCallService : InCallService() {
         call.registerCallback(callback)
 
         captureIncoming(call)
-        launchCallScreen()
-    }
 
-    private fun launchCallScreen() {
         runCatching {
-            val intent = Intent(this, CallActivity::class.java).apply {
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
-                )
-            }
-            startActivity(intent)
+            startActivity(
+                Intent(this, CallActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    )
+                }
+            )
         }.onFailure {
             Log.e(TAG, "Unable to launch call UI", it)
         }
@@ -74,12 +84,15 @@ class RestProInCallService : InCallService() {
 
     override fun onCallRemoved(call: Call) {
         callbacks.remove(call)?.let {
-            runCatching { call.unregisterCallback(it) }
+            runCatching {
+                call.unregisterCallback(it)
+            }
         }
 
         RestProInCallController.detach(call)
 
         Log.i(TAG, "CALL_REMOVED")
+
         super.onCallRemoved(call)
     }
 
@@ -91,6 +104,7 @@ class RestProInCallService : InCallService() {
         }
 
         val handle = details.handle
+
         val number = handle
             ?.schemeSpecificPart
             ?.let(Uri::decode)
@@ -98,17 +112,22 @@ class RestProInCallService : InCallService() {
             .orEmpty()
 
         if (number.isBlank()) {
-            Log.w(TAG, "INCOMING_NUMBER_UNAVAILABLE handle=$handle state=${call.state}")
+            Log.w(
+                TAG,
+                "INCOMING_NUMBER_UNAVAILABLE handle=$handle state=${call.state}"
+            )
 
             recordDiagnostic(
                 application as RestProCallerApp,
                 "WARN",
                 "تم رصد مكالمة واردة لكن رقم المتصل غير متاح من Android."
             )
+
             return
         }
 
         val app = application as RestProCallerApp
+
         val config = app.keystoreManager.loadDeviceConfig()
 
         if (!config.callsEnabled) {
@@ -119,6 +138,7 @@ class RestProInCallService : InCallService() {
                 "WARN",
                 "تم رصد مكالمة واردة لكن استقبال المكالمات متوقف في إعداد الكمبيوتر."
             )
+
             return
         }
 
@@ -132,6 +152,7 @@ class RestProInCallService : InCallService() {
                 "ERROR",
                 "تم رصد مكالمة واردة لكن الهاتف غير مقترن بالكمبيوتر."
             )
+
             return
         }
 
@@ -148,7 +169,12 @@ class RestProInCallService : InCallService() {
             return
         }
 
-        val now = if (created > 0L) created else System.currentTimeMillis()
+        val now = if (created > 0L) {
+            created
+        } else {
+            System.currentTimeMillis()
+        }
+
         val deviceId = app.keystoreManager.getOrCreateDeviceId()
 
         scope.launch {
@@ -183,6 +209,7 @@ class RestProInCallService : InCallService() {
                     )
 
                     CallSyncWorker.enqueueImmediate(applicationContext)
+
                 } else {
                     recordDiagnostic(
                         app,
@@ -194,11 +221,7 @@ class RestProInCallService : InCallService() {
             } catch (t: Throwable) {
                 RestProInCallController.unmarkCaptured(callId)
 
-                Log.e(
-                    TAG,
-                    "INCOMING_CAPTURE_SAVE_FAILED id=$callId",
-                    t
-                )
+                Log.e(TAG, "INCOMING_CAPTURE_SAVE_FAILED id=$callId", t)
 
                 recordDiagnostic(
                     app,
