@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
 
+    <!-- مطلوبة لاستقبال أحداث المكالمات من الأرقام المسجلة -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+
     <application
         android:name=".RestProCallerApp"
         android:allowBackup="false"
