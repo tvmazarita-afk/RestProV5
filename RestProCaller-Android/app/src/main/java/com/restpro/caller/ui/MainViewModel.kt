@@ -1,3 +1,4 @@
+
 package com.restpro.caller.ui
 
 import android.app.Application
@@ -75,26 +76,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val pendingCallsCount: StateFlow<Int> = dao.observePendingCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    // حقول التحويلات القديمة محفوظة للتوافق الداخلي فقط.
-    // لا يتم عرضها أو تشغيل أي استقبال للتحويلات في RestPro Caller.
-    val pendingTransfersCount: StateFlow<Int> =
-        dao.observePendingTransfersCount()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
-
     val deliveredCallsCount: StateFlow<Int> = dao.observeDeliveredCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    val deliveredTransfersCount: StateFlow<Int> =
-        dao.observeDeliveredTransfersCount()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
-
     val recentCalls: StateFlow<List<com.restpro.caller.data.local.DeliverySummaryEntity>> =
         dao.observeRecentSummaries()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    // محفوظ للتوافق مع أي شاشة قديمة، ولا يُستخدم في واجهة Caller.
-    val recentTransfers: StateFlow<List<com.restpro.caller.data.local.TransferSummaryEntity>> =
-        dao.observeRecentTransferSummaries()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val recentDiagnostics: StateFlow<List<DiagnosticEventEntity>> =
@@ -117,32 +103,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         super.onCleared()
     }
 
-    /**
-     * يضمن أن إعدادات RestPro Caller تظل للمكالمات فقط.
-     * أي إعدادات تحويلات قديمة يتم تعطيلها محليًا.
-     */
-    private fun loadCallsOnlyConfig(): DeviceRemoteConfig {
-        val current = keystore.loadDeviceConfig()
-
-        val callsOnly = current.copy(
-            transfersEnabled = false,
-            extraTransferPackages = emptyList()
-        )
-
-        if (
-            current.transfersEnabled ||
-            current.extraTransferPackages.isNotEmpty()
-        ) {
-            keystore.saveDeviceConfig(callsOnly)
-        }
-
-        return callsOnly
-    }
-
     fun refreshAllState(triggerSync: Boolean = false) {
         val currentPairing = keystore.loadPairing()
         val permHealth = PermissionStatusHelper.check(app)
-        val config = loadCallsOnlyConfig()
+        val config = keystore.loadDeviceConfig().copy(
+            transfersEnabled = false,
+            extraTransferPackages = emptyList()
+        )
         val lastOk = keystore.getLastSuccessfulSyncMs()
         val lastErr = keystore.getLastSyncError()
 
@@ -257,30 +224,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             _uiState.value = _uiState.value.copy(
                 pairing = updatedPairing,
-                remoteConfig = loadCallsOnlyConfig(),
+                remoteConfig = keystore.loadDeviceConfig().copy(
+                    transfersEnabled = false,
+                    extraTransferPackages = emptyList()
+                ),
                 permissionHealth = PermissionStatusHelper.check(app),
                 lastSuccessfulSyncMs = keystore.getLastSuccessfulSyncMs(),
                 lastSyncError = outcome.lastError ?: keystore.getLastSyncError(),
                 connectionStatus = when {
                     outcome.revoked || updatedPairing == null ->
                         ConnectionStatus.UNPAIRED
-
-                    outcome.connected ->
-                        ConnectionStatus.CONNECTED
-
-                    else ->
-                        ConnectionStatus.DISCONNECTED
+                    outcome.connected -> ConnectionStatus.CONNECTED
+                    else -> ConnectionStatus.DISCONNECTED
                 },
                 statusMessage = when {
                     outcome.revoked ->
                         "تم إلغاء الربط بأمر من كمبيوتر RestPro"
-
-                    outcome.connected && outcome.callsDelivered > 0 ->
-                        "تم إرسال ${outcome.callsDelivered} مكالمة"
-
                     outcome.connected ->
-                        "متصل ومحدّث مع ${currentPairing.serverName}"
-
+                        "متصل"
                     else -> null
                 },
                 errorMessage = if (!outcome.connected && !outcome.revoked) {
@@ -297,7 +258,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun initiatePairing() {
-        // منع إنشاء اقتران بديل طالما يوجد اقتران قائم.
         if (keystore.loadPairing() != null) {
             _uiState.value = _uiState.value.copy(
                 errorMessage = "الهاتف مقترن بالفعل بنظام RestPro."
@@ -382,10 +342,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 is ApiResult.Success -> {
                     val data = initRes.data
 
-                    if (
-                        data.serverId != health.serverId ||
-                        data.serverId.isBlank()
-                    ) {
+                    if (data.serverId != health.serverId || data.serverId.isBlank()) {
                         _uiState.value = _uiState.value.copy(
                             isBusy = false,
                             errorMessage =
@@ -399,9 +356,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         activeSession = ActivePairingSession(
                             baseUrl = baseUrl,
                             serverId = data.serverId,
-                            serverName = data.serverName.ifBlank {
-                                health.serverName
-                            },
+                            serverName = data.serverName.ifBlank { health.serverName },
                             certFingerprintSha256 = observedFp,
                             pairingSessionId = data.pairingSessionId,
                             verificationCode = data.verificationCode
@@ -477,7 +432,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             statusMessage =
                                 "تم التأكيد على الهاتف. بانتظار موافقة كمبيوتر RestPro..."
                         )
-
                         pollUntilPcApproves(session)
                     }
                 }
@@ -598,7 +552,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             )
         } else {
-            loadCallsOnlyConfig()
+            keystore.saveDeviceConfig(
+                keystore.loadDeviceConfig().copy(
+                    transfersEnabled = false,
+                    extraTransferPackages = emptyList()
+                )
+            )
         }
 
         keystore.setLastSuccessfulSyncMs(System.currentTimeMillis())
@@ -609,7 +568,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value = _uiState.value.copy(
             isBusy = false,
             pairing = creds,
-            remoteConfig = loadCallsOnlyConfig(),
+            remoteConfig = keystore.loadDeviceConfig().copy(
+                transfersEnabled = false,
+                extraTransferPackages = emptyList()
+            ),
             permissionHealth = PermissionStatusHelper.check(app),
             activeSession = null,
             pairingCodeInput = "",
