@@ -23,24 +23,6 @@ data class PermissionHealth(
     // توافق مؤقت مع الاستدعاءات القديمة.
     val hasNotificationAccess: Boolean = false
 
-    constructor(
-        hasDialerRole: Boolean,
-        hasNotificationAccess: Boolean,
-        isBatteryUnrestricted: Boolean,
-        dialerRoleAvailable: Boolean,
-        inCallServiceDeclared: Boolean,
-        inCallServiceExported: Boolean,
-        inCallServicePermission: String
-    ) : this(
-        hasCallScreeningRole = hasDialerRole,
-        hasContactsPermission = false,
-        isBatteryUnrestricted = isBatteryUnrestricted,
-        callScreeningRoleAvailable = dialerRoleAvailable,
-        callScreeningServiceDeclared = inCallServiceDeclared,
-        callScreeningServiceExported = inCallServiceExported,
-        callScreeningServicePermission = inCallServicePermission
-    )
-
     fun missingForConfig(
         callsEnabled: Boolean,
         transfersEnabled: Boolean
