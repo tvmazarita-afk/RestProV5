@@ -54,9 +54,35 @@ jobs:
           echo "===== XML PARSE CHECK ====="
           python3 -c "import xml.etree.ElementTree as ET; ET.parse('$FILE'); print('XML PARSE OK')"
 
-      - name: Build APK
+      - name: Build APK with detailed Kotlin errors
         working-directory: RestProCaller-Android
-        run: gradle assembleDebug --stacktrace
+        shell: bash
+        run: |
+          set +e
+
+          gradle assembleDebug --console=plain --stacktrace --info 2>&1 | tee build.log
+
+          BUILD_STATUS=${PIPESTATUS[0]}
+
+          echo ""
+          echo "=========================================="
+          echo "          KOTLIN ERROR REPORT"
+          echo "=========================================="
+
+          grep -n -E '(^e: |\.kt:[0-9]+:[0-9]+|Compilation error|What went wrong|Execution failed for task)' build.log || true
+
+          echo ""
+          echo "=========================================="
+          echo "          BUILD RESULT"
+          echo "=========================================="
+
+          if [ "$BUILD_STATUS" -ne 0 ]; then
+            echo "BUILD FAILED: $BUILD_STATUS"
+          else
+            echo "BUILD SUCCESSFUL"
+          fi
+
+          exit "$BUILD_STATUS"
 
       - name: Verify APK
         run: |
