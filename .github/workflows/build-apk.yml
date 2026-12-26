@@ -43,6 +43,17 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Inspect AndroidManifest XML
+        working-directory: RestProCaller-Android
+        run: |
+          FILE="app/src/main/AndroidManifest.xml"
+          echo "===== MANIFEST FIRST 10 LINES ====="
+          sed -n '1,10l' "$FILE"
+          echo "===== MANIFEST RAW BYTES ====="
+          xxd -g 1 -l 160 "$FILE"
+          echo "===== XML PARSE CHECK ====="
+          python3 -c "import xml.etree.ElementTree as ET; ET.parse('$FILE'); print('XML PARSE OK')"
+
       - name: Build APK
         working-directory: RestProCaller-Android
         run: gradle assembleDebug --stacktrace
