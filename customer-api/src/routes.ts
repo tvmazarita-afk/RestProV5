@@ -85,24 +85,39 @@ router.post("/customer/v1/orders", resolveTenant, upload.single("paymentProof"),
   if (catalog.length !== ids.length) return res.status(409).json({ error: "item_unavailable_or_changed" });
   const byId = new Map(catalog.map(i => [i.id, i]));
   const total = requested.reduce((sum, line) => sum + Number(byId.get(line.itemId)!.price) * line.quantity, 0);
-  const order = await prisma.$transaction(async tx => {
-    const customer = await tx.customer.upsert({
-      where: { restaurantId_phone: { restaurantId: req.tenantId!, phone: parsed.data.phone } },
-      create: { restaurantId: req.tenantId!, name: parsed.data.name, phone: parsed.data.phone, address: parsed.data.address },
-      update: { name: parsed.data.name, address: parsed.data.address }
+  let order;
+  try {
+    order = await prisma.$transaction(async tx => {
+      const customer = await tx.customer.upsert({
+        where: { restaurantId_phone: { restaurantId: req.tenantId!, phone: parsed.data.phone } },
+        create: { restaurantId: req.tenantId!, name: parsed.data.name, phone: parsed.data.phone, address: parsed.data.address },
+        update: { name: parsed.data.name, address: parsed.data.address }
+      });
+      return tx.customerOrder.create({
+        data: {
+          restaurantId: req.tenantId!, customerId: customer.id, clientOrderId: parsed.data.clientOrderId, paymentMethod: parsed.data.paymentMethod,
+          paymentProofKey: req.file?.filename, notes: parsed.data.notes, addressSnapshot: parsed.data.address,
+          total, status: "pending_review",
+          items: { create: requested.map(line => {
+            const item = byId.get(line.itemId)!;
+            return { restaurantId: req.tenantId!, itemId: item.id, nameSnapshot: item.name, unitPrice: item.price, quantity: line.quantity, lineTotal: Number(item.price) * line.quantity };
+          }) }
+        }
+      });
     });
-    return tx.customerOrder.create({
-      data: {
-        restaurantId: req.tenantId!, customerId: customer.id, clientOrderId: parsed.data.clientOrderId, paymentMethod: parsed.data.paymentMethod,
-        paymentProofKey: req.file?.filename, notes: parsed.data.notes, addressSnapshot: parsed.data.address,
-        total, status: "pending_review",
-        items: { create: requested.map(line => {
-          const item = byId.get(line.itemId)!;
-          return { restaurantId: req.tenantId!, itemId: item.id, nameSnapshot: item.name, unitPrice: item.price, quantity: line.quantity, lineTotal: Number(item.price) * line.quantity };
-        }) }
-      }
-    });
-  });
+  } catch (error: any) {
+    // A mobile client may retry while its first request is still committing.
+    // The unique (restaurantId, clientOrderId) key is the final idempotency guard.
+    if (error?.code === "P2002") {
+      const duplicate = await prisma.customerOrder.findUnique({
+        where: { restaurantId_clientOrderId: { restaurantId: req.tenantId!, clientOrderId: parsed.data.clientOrderId } }
+      });
+      if (duplicate) return res.status(200).json({
+        orderId: duplicate.id, status: duplicate.status, total: Number(duplicate.total), message: "تم استلام الطلب بالفعل"
+      });
+    }
+    throw error;
+  }
   res.status(201).json({ orderId: order.id, status: order.status, total: Number(order.total), message: "تم استلام طلبك، وسيتم إرساله تلقائيًا إلى نظام المطعم" });
 });
 
