@@ -1,0 +1,35 @@
+name: RestPro Customer App Build
+on:
+  push:
+    branches: [feature/customer-ordering-api]
+    paths:
+      - "customer-app/**"
+      - ".github/workflows/customer-app-build.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: customer-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install
+      - name: Build customer PWA
+        run: npm run build
+      - name: Package downloadable app
+        run: |
+          cd dist
+          zip -r ../../RestPro-Customer-App-PWA.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RestPro-Customer-App-PWA
+          path: RestPro-Customer-App-PWA.zip
+          if-no-files-found: error
+          retention-days: 30
