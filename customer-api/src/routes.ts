@@ -103,7 +103,7 @@ router.post("/customer/v1/orders", resolveTenant, upload.single("paymentProof"),
       }
     });
   });
-  res.status(201).json({ orderId: order.id, status: order.status, total: Number(order.total), message: "تم استلام طلبك وسيتم مراجعته من المطعم" });
+  res.status(201).json({ orderId: order.id, status: order.status, total: Number(order.total), message: "تم استلام طلبك، وسيتم إرساله تلقائيًا إلى نظام المطعم" });
 });
 
 router.get("/desktop/v1/orders/pending", requireDesktopKey, async (req: TenantRequest, res) => {
