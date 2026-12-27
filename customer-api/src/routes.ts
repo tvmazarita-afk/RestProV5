@@ -22,7 +22,6 @@ const upload = multer({
 
 router.get("/health", (_req, res) => res.json({ ok: true, service: "restpro-customer-api" }));
 
-// Customer-facing live menu: only enabled sections and available items are returned.
 router.get("/customer/v1/menu", resolveTenant, async (req: TenantRequest, res) => {
   const sections = await prisma.menuSection.findMany({
     where: { restaurantId: req.tenantId!, isAvailable: true },
@@ -37,7 +36,6 @@ router.get("/customer/v1/menu", resolveTenant, async (req: TenantRequest, res) =
   })) });
 });
 
-// Desktop pushes the current catalog. IDs must be stable in RestPro.
 router.put("/desktop/v1/catalog", requireDesktopKey, async (req: TenantRequest, res) => {
   const schema = z.object({
     sections: z.array(z.object({ id: z.string().min(1), name: z.string(), sortOrder: z.number().int().default(0), isAvailable: z.boolean().default(true) })),
@@ -50,31 +48,30 @@ router.put("/desktop/v1/catalog", requireDesktopKey, async (req: TenantRequest, 
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "invalid_catalog", details: parsed.error.flatten() });
   const { sections, items } = parsed.data;
+  const sectionIds = new Set(sections.map(s => s.id));
+  if (items.some(i => !sectionIds.has(i.sectionId))) return res.status(400).json({ error: "item_section_missing" });
   await prisma.$transaction(async tx => {
     for (const s of sections) await tx.menuSection.upsert({
       where: { restaurantId_id: { restaurantId: req.tenantId!, id: s.id } },
-      create: { ...s, restaurantId: req.tenantId! }, update: { name: s.name, sortOrder: s.sortOrder, isAvailable: s.isAvailable }
+      create: { ...s, restaurantId: req.tenantId! },
+      update: { name: s.name, sortOrder: s.sortOrder, isAvailable: s.isAvailable }
     });
-    for (const i of items) {
-      await tx.menuItem.upsert({
-        where: { id: i.id },
-        create: { ...i, restaurantId: req.tenantId! },
-        update: { sectionId: i.sectionId, name: i.name, description: i.description, imageUrl: i.imageUrl, price: i.price, sortOrder: i.sortOrder, isAvailable: i.isAvailable, restaurantId: req.tenantId! }
-      });
-    }
+    for (const i of items) await tx.menuItem.upsert({
+      where: { restaurantId_id: { restaurantId: req.tenantId!, id: i.id } },
+      create: { ...i, restaurantId: req.tenantId! },
+      update: { sectionId: i.sectionId, name: i.name, description: i.description, imageUrl: i.imageUrl, price: i.price, sortOrder: i.sortOrder, isAvailable: i.isAvailable }
+    });
     await tx.menuSection.updateMany({ where: { restaurantId: req.tenantId!, id: { notIn: sections.map(s => s.id) } }, data: { isAvailable: false } });
     await tx.menuItem.updateMany({ where: { restaurantId: req.tenantId!, id: { notIn: items.map(i => i.id) } }, data: { isAvailable: false } });
   });
   res.json({ ok: true, sections: sections.length, items: items.length });
 });
 
-// Create order; status intentionally remains pending_review until staff confirms in RestPro.
 router.post("/customer/v1/orders", resolveTenant, upload.single("paymentProof"), async (req: TenantRequest, res) => {
   const schema = z.object({
     name: z.string().trim().min(2).max(100), phone: z.string().trim().min(7).max(25),
     address: z.string().trim().min(5).max(500), notes: z.string().max(1000).optional(),
-    paymentMethod: z.enum(["cash", "instapay", "vodafone"]),
-    items: z.string()
+    paymentMethod: z.enum(["cash", "instapay", "vodafone"]), items: z.string()
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "invalid_order", details: parsed.error.flatten() });
@@ -86,7 +83,6 @@ router.post("/customer/v1/orders", resolveTenant, upload.single("paymentProof"),
   if (catalog.length !== ids.length) return res.status(409).json({ error: "item_unavailable_or_changed" });
   const byId = new Map(catalog.map(i => [i.id, i]));
   const total = requested.reduce((sum, line) => sum + Number(byId.get(line.itemId)!.price) * line.quantity, 0);
-  const proofUrl = req.file ? "/uploads/" + req.file.filename : null;
   const order = await prisma.$transaction(async tx => {
     const customer = await tx.customer.upsert({
       where: { restaurantId_phone: { restaurantId: req.tenantId!, phone: parsed.data.phone } },
@@ -96,27 +92,33 @@ router.post("/customer/v1/orders", resolveTenant, upload.single("paymentProof"),
     return tx.customerOrder.create({
       data: {
         restaurantId: req.tenantId!, customerId: customer.id, paymentMethod: parsed.data.paymentMethod,
-        paymentProofUrl: proofUrl, notes: parsed.data.notes, addressSnapshot: parsed.data.address,
+        paymentProofKey: req.file?.filename, notes: parsed.data.notes, addressSnapshot: parsed.data.address,
         total, status: "pending_review",
         items: { create: requested.map(line => {
           const item = byId.get(line.itemId)!;
-          return { itemId: item.id, nameSnapshot: item.name, unitPrice: item.price, quantity: line.quantity, lineTotal: Number(item.price) * line.quantity };
+          return { restaurantId: req.tenantId!, itemId: item.id, nameSnapshot: item.name, unitPrice: item.price, quantity: line.quantity, lineTotal: Number(item.price) * line.quantity };
         }) }
-      },
-      include: { items: true }
+      }
     });
   });
   res.status(201).json({ orderId: order.id, status: order.status, total: Number(order.total), message: "تم استلام طلبك وسيتم مراجعته من المطعم" });
 });
 
-// Desktop fetches orders for staff review. This endpoint does not send anything to the kitchen.
 router.get("/desktop/v1/orders/pending", requireDesktopKey, async (req: TenantRequest, res) => {
   const orders = await prisma.customerOrder.findMany({
     where: { restaurantId: req.tenantId!, status: "pending_review" },
-    orderBy: { createdAt: "asc" },
-    include: { customer: true, items: true }
+    orderBy: { createdAt: "asc" }, include: { customer: true, items: true }
   });
   res.json({ orders });
+});
+
+// Payment proof is private: only the authenticated restaurant Desktop can retrieve it.
+router.get("/desktop/v1/orders/:id/payment-proof", requireDesktopKey, async (req: TenantRequest, res) => {
+  const order = await prisma.customerOrder.findFirst({ where: { id: req.params.id, restaurantId: req.tenantId! } });
+  if (!order?.paymentProofKey) return res.status(404).json({ error: "payment_proof_not_found" });
+  const filePath = path.join(uploadDir, path.basename(order.paymentProofKey));
+  if (!fs.existsSync(filePath)) return res.status(404).json({ error: "payment_proof_file_missing" });
+  res.type(path.extname(filePath)).sendFile(filePath);
 });
 
 router.post("/desktop/v1/orders/:id/accepted", requireDesktopKey, async (req: TenantRequest, res) => {
