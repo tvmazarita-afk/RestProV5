@@ -1,6 +1,0 @@
-{
-  "appId": "com.restpro.customerapp",
-  "appName": "RestPro Customer",
-  "webDir": "dist",
-  "bundledWebRuntime": false
-}
