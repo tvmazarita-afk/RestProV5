@@ -28,8 +28,8 @@ router.get("/customer/v1/menu", resolveTenant, async (req: TenantRequest, res) =
     orderBy: { sortOrder: "asc" },
     include: { items: { where: { restaurantId: req.tenantId!, isAvailable: true }, orderBy: { sortOrder: "asc" } } }
   });
-  const restaurantOptions = await prisma.restaurant.findUnique({ where: { id: req.tenantId! }, select: { extras: true, without: true } });
-  res.json({ extras: restaurantOptions?.extras || [], without: restaurantOptions?.without || [], tenant: req.tenantSlug, sections: sections.map(s => ({
+  const restaurantOptions = await prisma.restaurant.findUnique({ where: { id: req.tenantId! }, select: { extras: true, without: true, deliveryFees: true } });
+  res.json({ extras: restaurantOptions?.extras || [], without: restaurantOptions?.without || [], deliveryFees: restaurantOptions?.deliveryFees || [], tenant: req.tenantSlug, sections: sections.map(s => ({
     id: s.id, name: s.name, items: s.items.map(i => ({
       id: i.id, name: i.name, description: i.description, imageUrl: i.imageUrl,
       price: Number(i.price), available: i.isAvailable
@@ -41,6 +41,7 @@ router.put("/desktop/v1/catalog", requireDesktopKey, async (req: TenantRequest, 
   const schema = z.object({
     extras: z.array(z.object({ id: z.string().min(1), name: z.string(), price: z.number().nonnegative() })).default([]),
     without: z.array(z.object({ id: z.string().min(1), name: z.string(), price: z.number().nonnegative().optional() })).default([]),
+    deliveryFees: z.array(z.object({ id: z.string().min(1), name: z.string(), amount: z.number().nonnegative() })).default([]),
     sections: z.array(z.object({ id: z.string().min(1), name: z.string(), sortOrder: z.number().int().default(0), isAvailable: z.boolean().default(true) })),
     items: z.array(z.object({
       id: z.string().min(1), sectionId: z.string().min(1), name: z.string(),
@@ -50,11 +51,11 @@ router.put("/desktop/v1/catalog", requireDesktopKey, async (req: TenantRequest, 
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "invalid_catalog", details: parsed.error.flatten() });
-  const { sections, items, extras, without } = parsed.data;
+  const { sections, items, extras, without, deliveryFees } = parsed.data;
   const sectionIds = new Set(sections.map(s => s.id));
   if (items.some(i => !sectionIds.has(i.sectionId))) return res.status(400).json({ error: "item_section_missing" });
   await prisma.$transaction(async tx => {
-    await tx.restaurant.update({ where: { id: req.tenantId! }, data: { extras, without } });
+    await tx.restaurant.update({ where: { id: req.tenantId! }, data: { extras, without, deliveryFees } });
     for (const s of sections) await tx.menuSection.upsert({
       where: { restaurantId_id: { restaurantId: req.tenantId!, id: s.id } },
       create: { ...s, restaurantId: req.tenantId! },
@@ -68,13 +69,13 @@ router.put("/desktop/v1/catalog", requireDesktopKey, async (req: TenantRequest, 
     await tx.menuSection.updateMany({ where: { restaurantId: req.tenantId!, id: { notIn: sections.map(s => s.id) } }, data: { isAvailable: false } });
     await tx.menuItem.updateMany({ where: { restaurantId: req.tenantId!, id: { notIn: items.map(i => i.id) } }, data: { isAvailable: false } });
   });
-  res.json({ ok: true, sections: sections.length, items: items.length, extras: extras.length, without: without.length });
+  res.json({ ok: true, sections: sections.length, items: items.length, extras: extras.length, without: without.length, deliveryFees: deliveryFees.length });
 });
 
 router.post("/customer/v1/orders", resolveTenant, upload.single("paymentProof"), async (req: TenantRequest, res) => {
   const schema = z.object({
     name: z.string().trim().min(2).max(100), phone: z.string().trim().min(7).max(25),
-    address: z.string().trim().min(5).max(500), notes: z.string().max(1000).optional(),
+    address: z.string().trim().min(5).max(500), deliveryFeeId: z.string().optional(), notes: z.string().max(1000).optional(),
     paymentMethod: z.enum(["cash", "instapay", "vodafone"]), items: z.string(), clientOrderId: z.string().uuid()
   });
   const parsed = schema.safeParse(req.body);
@@ -89,17 +90,24 @@ router.post("/customer/v1/orders", resolveTenant, upload.single("paymentProof"),
   const catalog = await prisma.menuItem.findMany({ where: { restaurantId: req.tenantId!, id: { in: ids }, isAvailable: true } });
   if (catalog.length !== ids.length) return res.status(409).json({ error: "item_unavailable_or_changed" });
   const byId = new Map(catalog.map(i => [i.id, i]));
-  const restaurantOptions = await prisma.restaurant.findUnique({ where: { id: req.tenantId! }, select: { extras: true, without: true } });
+  const restaurantOptions = await prisma.restaurant.findUnique({ where: { id: req.tenantId! }, select: { extras: true, without: true, deliveryFees: true } });
   const allowedExtras = new Map((Array.isArray(restaurantOptions?.extras) ? restaurantOptions!.extras as any[] : []).map(x => [String(x.id), x]));
   const allowedWithout = new Map((Array.isArray(restaurantOptions?.without) ? restaurantOptions!.without as any[] : []).map(x => [String(x.id), x]));
   for (const line of requested) {
     for (const option of line.extras || []) if (!allowedExtras.has(option.id)) return res.status(409).json({ error: "option_unavailable_or_changed" });
     for (const option of line.without || []) if (!allowedWithout.has(option.id)) return res.status(409).json({ error: "option_unavailable_or_changed" });
   }
+  const deliveryFeeRows = Array.isArray(restaurantOptions?.deliveryFees) ? restaurantOptions!.deliveryFees as any[] : [];
+  let selectedDeliveryFee: any = null;
+  if (deliveryFeeRows.length) {
+    selectedDeliveryFee = deliveryFeeRows.find(x => String(x.id) === String(parsed.data.deliveryFeeId || ""));
+    if (!selectedDeliveryFee) return res.status(409).json({ error: "delivery_fee_required_or_changed" });
+  } else if (parsed.data.deliveryFeeId) return res.status(409).json({ error: "delivery_fee_required_or_changed" });
+  const deliveryFee = Math.max(0, Number(selectedDeliveryFee?.amount) || 0);
   const total = requested.reduce((sum, line) => {
     const extrasTotal = (line.extras || []).reduce((n, x) => n + Number((allowedExtras.get(x.id) as any).price || 0) * (x.qty || 1), 0);
     return sum + (Number(byId.get(line.itemId)!.price) + extrasTotal) * line.quantity;
-  }, 0);
+  }, 0) + deliveryFee;
   let order;
   try {
     order = await prisma.$transaction(async tx => {
@@ -112,6 +120,7 @@ router.post("/customer/v1/orders", resolveTenant, upload.single("paymentProof"),
         data: {
           restaurantId: req.tenantId!, customerId: customer.id, clientOrderId: parsed.data.clientOrderId, paymentMethod: parsed.data.paymentMethod,
           paymentProofKey: req.file?.filename, notes: parsed.data.notes, addressSnapshot: parsed.data.address,
+          deliveryFeeId: selectedDeliveryFee?.id || null, deliveryFee, deliveryFeeName: selectedDeliveryFee?.name || null,
           total, status: "pending_review",
           items: { create: requested.map(line => {
             const item = byId.get(line.itemId)!;
