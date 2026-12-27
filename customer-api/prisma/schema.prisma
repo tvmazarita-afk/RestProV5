@@ -15,6 +15,7 @@ model Restaurant {
   apiKeyHash String
   extras Json @default("[]")
   without Json @default("[]")
+  deliveryFees Json @default("[]")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   sections MenuSection[]
@@ -72,6 +73,9 @@ model CustomerOrder {
   customerId String
   status String @default("pending_review")
   paymentMethod String @default("cash")
+  deliveryFeeId String?
+  deliveryFee Decimal @default(0) @db.Decimal(10, 2)
+  deliveryFeeName String?
   paymentProofKey String?
   notes String?
   addressSnapshot String
