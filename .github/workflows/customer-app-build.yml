@@ -2,7 +2,7 @@ name: RestPro Customer App Android Build
 
 on:
   push:
-    branches: [feature/customer-ordering-api]
+    branches: [feature/customer-ordering-api, customer-app-standalone]
     paths:
       - "customer-app/**"
       - ".github/workflows/customer-app-build.yml"
