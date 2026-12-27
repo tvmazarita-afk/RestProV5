@@ -114,7 +114,7 @@ router.get("/desktop/v1/orders/pending", requireDesktopKey, async (req: TenantRe
 
 // Payment proof is private: only the authenticated restaurant Desktop can retrieve it.
 router.get("/desktop/v1/orders/:id/payment-proof", requireDesktopKey, async (req: TenantRequest, res) => {
-  const order = await prisma.customerOrder.findFirst({ where: { id: req.params.id, restaurantId: req.tenantId! } });
+  const order = await prisma.customerOrder.findFirst({ where: { id: String(req.params.id), restaurantId: req.tenantId! } });
   if (!order?.paymentProofKey) return res.status(404).json({ error: "payment_proof_not_found" });
   const filePath = path.join(uploadDir, path.basename(order.paymentProofKey));
   if (!fs.existsSync(filePath)) return res.status(404).json({ error: "payment_proof_file_missing" });
@@ -123,7 +123,7 @@ router.get("/desktop/v1/orders/:id/payment-proof", requireDesktopKey, async (req
 
 router.post("/desktop/v1/orders/:id/accepted", requireDesktopKey, async (req: TenantRequest, res) => {
   const result = await prisma.customerOrder.updateMany({
-    where: { id: req.params.id, restaurantId: req.tenantId!, status: "pending_review" },
+    where: { id: String(req.params.id), restaurantId: req.tenantId!, status: "pending_review" },
     data: { status: "accepted" }
   });
   if (!result.count) return res.status(409).json({ error: "order_not_pending_or_not_found" });
@@ -132,7 +132,7 @@ router.post("/desktop/v1/orders/:id/accepted", requireDesktopKey, async (req: Te
 
 router.get("/customer/v1/orders/:id", resolveTenant, async (req: TenantRequest, res) => {
   const order = await prisma.customerOrder.findFirst({
-    where: { id: req.params.id, restaurantId: req.tenantId! },
+    where: { id: String(req.params.id), restaurantId: req.tenantId! },
     select: { id: true, status: true, createdAt: true, total: true, paymentMethod: true }
   });
   if (!order) return res.status(404).json({ error: "order_not_found" });
