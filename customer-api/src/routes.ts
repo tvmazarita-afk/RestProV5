@@ -71,14 +71,14 @@ router.post("/customer/v1/orders", resolveTenant, upload.single("paymentProof"),
   const schema = z.object({
     name: z.string().trim().min(2).max(100), phone: z.string().trim().min(7).max(25),
     address: z.string().trim().min(5).max(500), notes: z.string().max(1000).optional(),
-    paymentMethod: z.enum(["cash", "instapay", "vodafone"]), items: z.string()
+    paymentMethod: z.enum(["cash", "instapay", "vodafone"]), items: z.string(), clientOrderId: z.string().uuid()
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "invalid_order", details: parsed.error.flatten() });
   let requested: { itemId: string; quantity: number }[];
   try { requested = z.array(z.object({ itemId: z.string(), quantity: z.number().int().min(1).max(50) })).min(1).parse(JSON.parse(parsed.data.items)); }
   catch { return res.status(400).json({ error: "invalid_items" }); }
-  const ids = [...new Set(requested.map(x => x.itemId))];
+  const existing = await prisma.customerOrder.findUnique({ where: { restaurantId_clientOrderId: { restaurantId: req.tenantId!, clientOrderId: parsed.data.clientOrderId } } });\n  if (existing) return res.status(200).json({ orderId: existing.id, status: existing.status, total: Number(existing.total), message: "تم استلام الطلب بالفعل" });\n  const ids = [...new Set(requested.map(x => x.itemId))];
   const catalog = await prisma.menuItem.findMany({ where: { restaurantId: req.tenantId!, id: { in: ids }, isAvailable: true } });
   if (catalog.length !== ids.length) return res.status(409).json({ error: "item_unavailable_or_changed" });
   const byId = new Map(catalog.map(i => [i.id, i]));
@@ -91,7 +91,7 @@ router.post("/customer/v1/orders", resolveTenant, upload.single("paymentProof"),
     });
     return tx.customerOrder.create({
       data: {
-        restaurantId: req.tenantId!, customerId: customer.id, paymentMethod: parsed.data.paymentMethod,
+        restaurantId: req.tenantId!, customerId: customer.id, clientOrderId: parsed.data.clientOrderId, paymentMethod: parsed.data.paymentMethod,
         paymentProofKey: req.file?.filename, notes: parsed.data.notes, addressSnapshot: parsed.data.address,
         total, status: "pending_review",
         items: { create: requested.map(line => {
