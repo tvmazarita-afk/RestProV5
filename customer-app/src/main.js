@@ -15,7 +15,7 @@ function showProduct(id){
   root.querySelector("#close").onclick=()=>root.querySelector("#modal").innerHTML="";
   root.querySelector("#addDetail").onclick=()=>{add(p.id);root.querySelector("#modal").innerHTML="";render()};
 }
-function drawCards(q=""){root.querySelector("#products").innerHTML=cards(items.filter(p=>(filter==="الكل"||p.category===filter)&&((p.name+" "+(p.description||"")).includes(q))));root.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>add(b.dataset.add))}
+function drawCards(q=""){root.querySelector("#products").innerHTML=cards(items.filter(p=>(filter==="الكل"||p.category===filter)&&((p.name+" "+(p.description||"")).includes(q))));root.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>showProduct(b.dataset.add))}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function add(id){const p=items.find(x=>String(x.id)===String(id));if(!p)return;const row=cart.find(x=>x.id===p.id);row?row.qty++:cart.push({...p,qty:1});render()}
 function sheet(html){root.querySelector("#modal").innerHTML=`<div class="shade" id="shade"><section class="sheet">${html}</section></div>`;root.querySelector("#shade").onclick=e=>{if(e.target.id==="shade")root.querySelector("#modal").innerHTML=""}}
