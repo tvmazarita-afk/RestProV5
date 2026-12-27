@@ -81,7 +81,7 @@ model CustomerOrder {
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
   items OrderItem[]
   @@index([restaurantId, status, createdAt])
-  @@unique([restaurantId, desktopOrderId])
+  @@unique([restaurantId, desktopOrderId])\n  @@unique([restaurantId, clientOrderId])
 }
 
 model OrderItem {
