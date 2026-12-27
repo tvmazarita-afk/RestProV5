@@ -1,4 +1,5 @@
-name: RestPro Customer App Build
+name: RestPro Customer App Android Build
+
 on:
   push:
     branches: [feature/customer-ordering-api]
@@ -6,10 +7,12 @@ on:
       - "customer-app/**"
       - ".github/workflows/customer-app-build.yml"
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
-  build:
+  build-android:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -19,17 +22,29 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
+          cache-dependency-path: customer-app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
       - name: Install dependencies
         run: npm install
-      - name: Build customer PWA
+      - name: Build app web assets
         run: npm run build
-      - name: Package downloadable app
+      - name: Generate Android project
+        run: npx cap add android
+      - name: Sync web app into Android project
+        run: npx cap sync android
+      - name: Build installable debug APK
         run: |
-          cd dist
-          zip -r ../../RestPro-Customer-App-PWA.zip .
-      - uses: actions/upload-artifact@v4
+          chmod +x android/gradlew
+          cd android
+          ./gradlew assembleDebug
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
         with:
-          name: RestPro-Customer-App-PWA
-          path: RestPro-Customer-App-PWA.zip
+          name: RestPro-Customer-App-Android-APK
+          path: customer-app/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
