@@ -26,7 +26,7 @@
 ## المسارات
 ### تطبيق العميل
 - `GET /api/customer/v1/menu?tenant=<slug>`
-- `POST /api/customer/v1/orders` (multipart/form-data: name, phone, address, paymentMethod, items كـ JSON string، وpaymentProof اختياري)
+- `POST /api/customer/v1/orders` (multipart/form-data: name, phone, address, paymentMethod, items كـ JSON string، clientOrderId UUID لمنع التكرار، وpaymentProof اختياري)
 - `GET /api/customer/v1/orders/:id?tenant=<slug>`
 
 ### RestPro Desktop
@@ -34,7 +34,7 @@
 - `PUT /api/desktop/v1/catalog`
 - `GET /api/desktop/v1/orders/pending`
 - `GET /api/desktop/v1/orders/:id/payment-proof` (خاص بالمطعم)
-- `POST /api/desktop/v1/orders/:id/accepted`
+- `POST /api/desktop/v1/orders/:id/accepted`\n- `PATCH /api/desktop/v1/orders/:id/status` لتحديث الحالة إلى preparing أو out_for_delivery أو delivered أو cancelled، مع driverName وdriverPhone عند التوصيل.
 
 ## ما لم يكتمل بعد
 - موصل RestPro Desktop الفعلي: يجب مراجعته مقابل نسخة 0.1.14 وتوصيل استخراج الكتالوج وقائمة الطلبات المعلقة بدورة الدليفري الحالية. لم يتم تعديل Desktop في هذا الفرع.
