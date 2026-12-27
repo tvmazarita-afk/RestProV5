@@ -8,7 +8,14 @@ import { router } from "./routes";
 const app = express();
 const origins = (process.env.CORS_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
 app.use(helmet());
-app.use(cors({ origin: origins.length ? origins : false }));
+const allowedOrigins = new Set([...origins, "capacitor://localhost", "http://localhost"]);
+app.use(cors({
+  origin: (origin, callback) => {
+    // Native Capacitor requests may omit Origin; browser/PWA origins are allow-listed.
+    if (!origin || allowedOrigins.has(origin) || allowedOrigins.has("*")) return callback(null, true);
+    return callback(new Error("Origin is not allowed by RestPro Customer API"));
+  }
+}));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 app.use(morgan("combined"));
