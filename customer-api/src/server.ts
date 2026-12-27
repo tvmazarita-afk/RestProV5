@@ -8,7 +8,7 @@ import { router } from "./routes";
 const app = express();
 const origins = (process.env.CORS_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
 app.use(helmet());
-const allowedOrigins = new Set([...origins, "capacitor://localhost", "http://localhost"]);
+const allowedOrigins = new Set([...origins, "capacitor://localhost", "http://localhost", "https://localhost"]);
 app.use(cors({
   origin: (origin, callback) => {
     // Native Capacitor requests may omit Origin; browser/PWA origins are allow-listed.
