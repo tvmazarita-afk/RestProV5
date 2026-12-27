@@ -12,10 +12,9 @@ FROM node:20-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 COPY package*.json ./
-RUN npm install --omit=dev
-COPY prisma ./prisma
-RUN npx prisma generate
+COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY prisma ./prisma
 RUN mkdir -p /app/uploads && chown -R node:node /app
 USER node
 EXPOSE 8080
