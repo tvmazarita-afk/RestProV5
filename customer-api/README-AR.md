@@ -34,7 +34,8 @@
 - `PUT /api/desktop/v1/catalog`
 - `GET /api/desktop/v1/orders/pending`
 - `GET /api/desktop/v1/orders/:id/payment-proof` (خاص بالمطعم)
-- `POST /api/desktop/v1/orders/:id/accepted`\n- `PATCH /api/desktop/v1/orders/:id/status` لتحديث الحالة إلى preparing أو out_for_delivery أو delivered أو cancelled، مع driverName وdriverPhone عند التوصيل.
+- `POST /api/desktop/v1/orders/:id/accepted`
+- `PATCH /api/desktop/v1/orders/:id/status` لتحديث الحالة إلى preparing أو out_for_delivery أو delivered أو cancelled، مع driverName وdriverPhone عند التوصيل.
 
 ## ما لم يكتمل بعد
 - موصل RestPro Desktop الفعلي: يجب مراجعته مقابل نسخة 0.1.14 وتوصيل استخراج الكتالوج وقائمة الطلبات المعلقة بدورة الدليفري الحالية. لم يتم تعديل Desktop في هذا الفرع.
