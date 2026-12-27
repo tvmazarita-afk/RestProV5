@@ -78,7 +78,9 @@ router.post("/customer/v1/orders", resolveTenant, upload.single("paymentProof"),
   let requested: { itemId: string; quantity: number }[];
   try { requested = z.array(z.object({ itemId: z.string(), quantity: z.number().int().min(1).max(50) })).min(1).parse(JSON.parse(parsed.data.items)); }
   catch { return res.status(400).json({ error: "invalid_items" }); }
-  const existing = await prisma.customerOrder.findUnique({ where: { restaurantId_clientOrderId: { restaurantId: req.tenantId!, clientOrderId: parsed.data.clientOrderId } } });\n  if (existing) return res.status(200).json({ orderId: existing.id, status: existing.status, total: Number(existing.total), message: "تم استلام الطلب بالفعل" });\n  const ids = [...new Set(requested.map(x => x.itemId))];
+  const existing = await prisma.customerOrder.findUnique({ where: { restaurantId_clientOrderId: { restaurantId: req.tenantId!, clientOrderId: parsed.data.clientOrderId } } });
+  if (existing) return res.status(200).json({ orderId: existing.id, status: existing.status, total: Number(existing.total), message: "تم استلام الطلب بالفعل" });
+  const ids = [...new Set(requested.map(x => x.itemId))];
   const catalog = await prisma.menuItem.findMany({ where: { restaurantId: req.tenantId!, id: { in: ids }, isAvailable: true } });
   if (catalog.length !== ids.length) return res.status(409).json({ error: "item_unavailable_or_changed" });
   const byId = new Map(catalog.map(i => [i.id, i]));
