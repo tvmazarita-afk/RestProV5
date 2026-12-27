@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/customer-ordering-api
+      - customer-app-standalone
     paths:
       - "customer-api/**"
       - ".github/workflows/customer-api-ci.yml"
