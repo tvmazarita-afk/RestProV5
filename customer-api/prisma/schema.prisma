@@ -13,6 +13,8 @@ model Restaurant {
   name String
   isActive Boolean @default(true)
   apiKeyHash String
+  extras Json @default("[]")
+  without Json @default("[]")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   sections MenuSection[]
@@ -97,6 +99,9 @@ model OrderItem {
   unitPrice Decimal @db.Decimal(10, 2)
   quantity Int
   lineTotal Decimal @db.Decimal(10, 2)
+  extras Json @default("[]")
+  without Json @default("[]")
+  note String?
   order CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
   menuItem MenuItem @relation(fields: [restaurantId, itemId], references: [restaurantId, id], onDelete: Restrict)
   @@index([orderId])
