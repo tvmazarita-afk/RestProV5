@@ -132,10 +132,38 @@ router.post("/desktop/v1/orders/:id/accepted", requireDesktopKey, async (req: Te
   res.json({ ok: true });
 });
 
+router.patch("/desktop/v1/orders/:id/status", requireDesktopKey, async (req: TenantRequest, res) => {
+  const schema = z.object({
+    status: z.enum(["accepted", "preparing", "out_for_delivery", "delivered", "cancelled"]),
+    driverName: z.string().trim().max(100).optional(),
+    driverPhone: z.string().trim().max(25).optional()
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "invalid_order_status" });
+  const order = await prisma.customerOrder.findFirst({ where: { id: String(req.params.id), restaurantId: req.tenantId! } });
+  if (!order) return res.status(404).json({ error: "order_not_found" });
+  const allowed: Record<string, string[]> = {
+    pending_review: ["accepted", "cancelled"],
+    accepted: ["preparing", "cancelled"],
+    preparing: ["out_for_delivery", "cancelled"],
+    out_for_delivery: ["delivered", "cancelled"],
+    delivered: [],
+    cancelled: []
+  };
+  if (order.status !== parsed.data.status && !(allowed[order.status] || []).includes(parsed.data.status)) {
+    return res.status(409).json({ error: "invalid_status_transition", currentStatus: order.status });
+  }
+  const updated = await prisma.customerOrder.update({
+    where: { id: order.id },
+    data: { status: parsed.data.status, driverName: parsed.data.driverName, driverPhone: parsed.data.driverPhone }
+  });
+  res.json({ ok: true, orderId: updated.id, status: updated.status });
+});
+
 router.get("/customer/v1/orders/:id", resolveTenant, async (req: TenantRequest, res) => {
   const order = await prisma.customerOrder.findFirst({
     where: { id: String(req.params.id), restaurantId: req.tenantId! },
-    select: { id: true, status: true, createdAt: true, total: true, paymentMethod: true }
+    select: { id: true, status: true, createdAt: true, total: true, paymentMethod: true, driverName: true, driverPhone: true }
   });
   if (!order) return res.status(404).json({ error: "order_not_found" });
   res.json({ ...order, total: Number(order.total) });
